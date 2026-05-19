@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""skill-tracker - Claude Code skill usage monitoring tool."""
+
+import argparse
+import sys
+import os
+
+__version__ = "0.1.0"
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+SRC_DIR = os.path.join(SCRIPT_DIR, "src")
+if SRC_DIR not in sys.path:
+    sys.path.insert(0, SRC_DIR)
+
+
+def add_common_args(parser):
+    parser.add_argument("--format", choices=["text", "json"], default="text",
+                        help="Output format (default: text)")
+    parser.add_argument("--project", help="Filter by project path")
+    parser.add_argument("--from", dest="from_date", help="Start date (YYYY-MM-DD)")
+    parser.add_argument("--to", dest="to_date", help="End date (YYYY-MM-DD)")
+
+
+def cmd_init(args):
+    from src.init_install import run_init
+    run_init(global_scope=args.global_scope)
+
+
+def cmd_uninstall(args):
+    from src.init_install import run_uninstall
+    run_uninstall(global_scope=args.global_scope, purge=args.purge)
+
+
+def cmd_collect(args):
+    from src.collector import run_collector
+    run_collector()
+
+
+def cmd_stats(args):
+    from src.stats import get_stats
+    from src.render import render_stats
+    filters = {"project": args.project, "from_date": args.from_date, "to_date": args.to_date}
+    data = get_stats(filters)
+    if args.format == "json":
+        import json
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        render_stats(data)
+
+
+def cmd_top(args):
+    from src.stats import get_top
+    from src.render import render_top
+    filters = {"project": args.project, "from_date": args.from_date, "to_date": args.to_date}
+    data = get_top(args.n, filters)
+    if args.format == "json":
+        import json
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        render_top(data, args.n)
+
+
+def cmd_recent(args):
+    from src.stats import get_recent
+    from src.render import render_recent
+    filters = {"project": args.project, "from_date": args.from_date, "to_date": args.to_date}
+    data = get_recent(args.n, filters)
+    if args.format == "json":
+        import json
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        render_recent(data)
+
+
+def cmd_daily(args):
+    from src.stats import get_daily
+    from src.render import render_daily_weekly
+    filters = {"project": args.project, "from_date": args.from_date, "to_date": args.to_date}
+    data = get_daily(filters)
+    if args.format == "json":
+        import json
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        render_daily_weekly(data, "daily")
+
+
+def cmd_weekly(args):
+    from src.stats import get_weekly
+    from src.render import render_daily_weekly
+    filters = {"project": args.project, "from_date": args.from_date, "to_date": args.to_date}
+    data = get_weekly(filters)
+    if args.format == "json":
+        import json
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        render_daily_weekly(data, "weekly")
+
+
+def cmd_by_project(args):
+    from src.stats import get_by_project
+    from src.render import render_by_project
+    filters = {"project": args.project, "from_date": args.from_date, "to_date": args.to_date}
+    data = get_by_project(filters)
+    if args.format == "json":
+        import json
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        render_by_project(data)
+
+
+def cmd_by_type(args):
+    from src.stats import get_by_type
+    from src.render import render_by_type
+    filters = {"project": args.project, "from_date": args.from_date, "to_date": args.to_date}
+    data = get_by_type(filters)
+    if args.format == "json":
+        import json
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        render_by_type(data)
+
+
+def cmd_html(args):
+    from src.html_report import generate_html
+    filters = {"project": args.project, "from_date": args.from_date, "to_date": args.to_date}
+    generate_html(output_path=args.output, no_open=args.no_open, filters=filters)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="skill-tracker",
+        description="Claude Code skill usage monitoring tool"
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("-v", "--verbose", action="count", default=0,
+                        help="Verbose output (-v, -vv, -vvv)")
+
+    subparsers = parser.add_subparsers(dest="command", help="Available commands")
+
+    # init
+    p_init = subparsers.add_parser("init", help="Register hook in Claude Code settings")
+    p_init.add_argument("-g", "--global", dest="global_scope", action="store_true",
+                        help="Register in global ~/.claude/settings.json")
+    p_init.set_defaults(func=cmd_init)
+
+    # uninstall
+    p_uninstall = subparsers.add_parser("uninstall", help="Remove hook from Claude Code settings")
+    p_uninstall.add_argument("-g", "--global", dest="global_scope", action="store_true",
+                             help="Remove from global settings")
+    p_uninstall.add_argument("--purge", action="store_true",
+                             help="Also delete database files")
+    p_uninstall.set_defaults(func=cmd_uninstall)
+
+    # collect (internal, called by hook)
+    p_collect = subparsers.add_parser("collect", help=argparse.SUPPRESS)
+    p_collect.set_defaults(func=cmd_collect)
+
+    # stats
+    p_stats = subparsers.add_parser("stats", help="Show overall statistics")
+    add_common_args(p_stats)
+    p_stats.set_defaults(func=cmd_stats)
+
+    # top
+    p_top = subparsers.add_parser("top", help="Show top N most-used skills")
+    p_top.add_argument("n", type=int, nargs="?", default=10, help="Number of skills (default: 10)")
+    add_common_args(p_top)
+    p_top.set_defaults(func=cmd_top)
+
+    # recent
+    p_recent = subparsers.add_parser("recent", help="Show recent skill calls")
+    p_recent.add_argument("n", type=int, nargs="?", default=10, help="Number of calls (default: 10)")
+    add_common_args(p_recent)
+    p_recent.set_defaults(func=cmd_recent)
+
+    # daily
+    p_daily = subparsers.add_parser("daily", help="Show daily usage trend")
+    add_common_args(p_daily)
+    p_daily.set_defaults(func=cmd_daily)
+
+    # weekly
+    p_weekly = subparsers.add_parser("weekly", help="Show weekly usage trend")
+    add_common_args(p_weekly)
+    p_weekly.set_defaults(func=cmd_weekly)
+
+    # by-project
+    p_by_project = subparsers.add_parser("by-project", help="Show usage by project")
+    add_common_args(p_by_project)
+    p_by_project.set_defaults(func=cmd_by_project)
+
+    # by-type
+    p_by_type = subparsers.add_parser("by-type", help="Show usage by skill source type")
+    add_common_args(p_by_type)
+    p_by_type.set_defaults(func=cmd_by_type)
+
+    # html
+    p_html = subparsers.add_parser("html", help="Generate HTML report")
+    p_html.add_argument("--output", help="Output file path")
+    p_html.add_argument("--no-open", action="store_true", help="Don't open in browser")
+    add_common_args(p_html)
+    p_html.set_defaults(func=cmd_html)
+
+    args = parser.parse_args()
+    if not args.command:
+        parser.print_help()
+        sys.exit(0)
+
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
